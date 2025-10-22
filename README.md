@@ -1,1 +1,1 @@
-# Ship Happens
+# Titanic: A Tragedy Explored Through Data
