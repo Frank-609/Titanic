@@ -1,0 +1,54 @@
+/* style.css - Titanic Report Styling */
+
+/* Set Century Gothic as the main font for the whole page */
+body {
+  font-family: "Century Gothic", sans-serif;
+  color: #333;
+  background-color: #f9f9f9; /* light neutral background */
+  line-height: 1.6;
+  margin: 20px;
+}
+
+/* Headings */
+h1 {
+  font-weight: bold;
+  font-size: 2.5em;
+  text-align: center;
+  color: #2c3e50; /* dark blue-gray */
+  margin-bottom: 20px;
+}
+
+h2 {
+  font-weight: normal;
+  font-size: 1.8em;
+  color: #34495e; /* slightly lighter blue-gray */
+  margin-top: 30px;
+  margin-bottom: 15px;
+}
+
+/* Paragraphs */
+p {
+  font-weight: normal;
+  font-size: 1em;
+  color: #333;
+  margin-bottom: 15px;
+}
+
+/* Tables */
+table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-bottom: 20px;
+  font-family: "Century Gothic", sans-serif;
+}
+
+th, td {
+  border: 1px solid #ccc;
+  padding: 8px 12px;
+  text-align: left;
+}
+
+th {
+  background-color: #ecf0f1;
+  font-weight: bold;
+}
