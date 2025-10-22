@@ -1,25 +1,13 @@
 ---
-title: "Titanic"
+title: "Titanic: A Tragedy Explored Through Data"
 author: "Francisco K. El Halabi, Marc Nahas, Akram El Hassnaoui"
 date: "2025-10-22"
 output: html_document
 ---
-# The sinking of the Titanic remains one of history’s most haunting maritime disasters. In this analysis, passenger data will be examined to uncover the factors that influenced survival—ranging from social class to hidden patterns within the data. 
-A predictive model will be developed to estimate survival chances, supported by visual insights and a data-driven interpretation of this tragic event.
+# The sinking of the Titanic remains one of history’s most haunting maritime disasters. In this analysis, passenger data will be examined to uncover the factors that influenced survival.
+# Different predictive models will be developed to estimate survival chances, supported by visual insights and a data-driven interpretation of this tragic event.
 
-#apply transformation on both the train set and later in the test set
+%apply transformation on both the train set and later in the test set
 
+## Data Cleaning and Preparation
 
-```{r cars}
-summary(cars)
-```
-
-## Including Plots
-
-You can also embed plots, for example:
-
-```{r pressure, echo=FALSE}
-plot(pressure)
-```
-
-Note that the `echo = FALSE` parameter was added to the code chunk to prevent printing of the R code that generated the plot.
