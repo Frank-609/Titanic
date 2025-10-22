@@ -20,7 +20,7 @@ output:
 
 
 
-### In this analysis, passenger data will be examined to uncover the factors that influenced survival. Different predictive models will be developed to estimate survival chances, supported by visual insights and a data-driven interpretation of this tragic event.
+### In this analysis, passenger data will be examined to uncover the factors that influenced survival. Different predictive models will be developed to estimate survival chances, supported by visual insights and a data-driven interpretation of this tragic event.<br>
 
 %apply transformation on both the train set and later in the test set
 
