@@ -8,17 +8,18 @@ output:
     toc: true
     toc_depth: 2
 ---
+
 ### The sinking of the Titanic remains one of history’s most haunting maritime disasters.<br><br>
 
+::: {style="text-align:center;"}
+<img src="Assets/titanic_sinking.jpg" alt="Titanic" width="600" style="border-radius:0px; box-shadow:0px 0px 10px #888;"/>
 
-<div style="text-align:center;">
-  <img src="Assets/titanic_sinking.jpg" alt="Titanic" width="600" style="border-radius:0px; box-shadow:0px 0px 10px #888;">
-  <p style="font-size:0.9em; color:#555; font-style:italic; margin-top:5px;">
-    Untergang der Titanic (translation: "Sinking of the Titanic"), a 1912 illustration by Willy Stöwer
-  </p>
-</div>
+<p style="font-size:0.9em; color:#555; font-style:italic; margin-top:5px;">
 
+Untergang der Titanic (translation: "Sinking of the Titanic"), a 1912 illustration by Willy Stöwer
 
+</p>
+:::
 
 ### In this analysis, passenger data will be examined to uncover the factors that influenced survival. Different predictive models will be developed to estimate survival chances, supported by visual insights and a data-driven interpretation of this tragic event.<br>
 
@@ -33,9 +34,5 @@ output:
 ## Modeling and Prediction (Data Science)
 
 ## Resources
-Dataset: https://www.kaggle.com/c/titanic/data<br>
-Image: https://www.worldhistory.org/uploads/images/14048.png?v=1621278279-0<br>
-Background 1: https://wifflegif.com/gifs/572900-steamy-smoke-gif<br>
-Background 2: https://static.vecteezy.com/system/resources/thumbnails/036/997/800/small_2x/smoke-effect-with-black-background-free-video.jpg<br>
 
-
+Dataset: <https://www.kaggle.com/c/titanic/data><br> Image: <https://www.worldhistory.org/uploads/images/14048.png?v=1621278279-0><br> Background 1: <https://wifflegif.com/gifs/572900-steamy-smoke-gif><br> Background 2: <https://static.vecteezy.com/system/resources/thumbnails/036/997/800/small_2x/smoke-effect-with-black-background-free-video.jpg><br>
