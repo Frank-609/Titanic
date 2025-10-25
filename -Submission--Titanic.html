@@ -393,12 +393,398 @@ set</p>
 </div>
 <div id="data-cleaning-and-preparation" class="section level2">
 <h2>Data Cleaning and Preparation</h2>
+<pre class="r"><code>library(dplyr)</code></pre>
+<pre><code>## 
+## Attaching package: &#39;dplyr&#39;</code></pre>
+<pre><code>## The following objects are masked from &#39;package:stats&#39;:
+## 
+##     filter, lag</code></pre>
+<pre><code>## The following objects are masked from &#39;package:base&#39;:
+## 
+##     intersect, setdiff, setequal, union</code></pre>
+<pre class="r"><code># Load datasets
+train &lt;- read.csv(&quot;train.csv&quot;, stringsAsFactors = FALSE)
+test  &lt;- read.csv(&quot;test.csv&quot;,  stringsAsFactors = FALSE)</code></pre>
+<pre class="r"><code># Combine train &amp; test temporarily for consistent cleaning (mark origin)
+train$Dataset &lt;- &quot;train&quot;
+test$Dataset  &lt;- &quot;test&quot;
+test$Survived &lt;- NA  # add a column &quot;Survived&quot; containing NA
+full &lt;- bind_rows(train, test)
+head(train)</code></pre>
+<pre><code>##   PassengerId Survived Pclass
+## 1           1        0      3
+## 2           2        1      1
+## 3           3        1      3
+## 4           4        1      1
+## 5           5        0      3
+## 6           6        0      3
+##                                                  Name    Sex Age SibSp Parch
+## 1                             Braund, Mr. Owen Harris   male  22     1     0
+## 2 Cumings, Mrs. John Bradley (Florence Briggs Thayer) female  38     1     0
+## 3                              Heikkinen, Miss. Laina female  26     0     0
+## 4        Futrelle, Mrs. Jacques Heath (Lily May Peel) female  35     1     0
+## 5                            Allen, Mr. William Henry   male  35     0     0
+## 6                                    Moran, Mr. James   male  NA     0     0
+##             Ticket    Fare Cabin Embarked Dataset
+## 1        A/5 21171  7.2500              S   train
+## 2         PC 17599 71.2833   C85        C   train
+## 3 STON/O2. 3101282  7.9250              S   train
+## 4           113803 53.1000  C123        S   train
+## 5           373450  8.0500              S   train
+## 6           330877  8.4583              Q   train</code></pre>
+<pre class="r"><code>head(test)</code></pre>
+<pre><code>##   PassengerId Pclass                                         Name    Sex  Age
+## 1         892      3                             Kelly, Mr. James   male 34.5
+## 2         893      3             Wilkes, Mrs. James (Ellen Needs) female 47.0
+## 3         894      2                    Myles, Mr. Thomas Francis   male 62.0
+## 4         895      3                             Wirz, Mr. Albert   male 27.0
+## 5         896      3 Hirvonen, Mrs. Alexander (Helga E Lindqvist) female 22.0
+## 6         897      3                   Svensson, Mr. Johan Cervin   male 14.0
+##   SibSp Parch  Ticket    Fare Cabin Embarked Dataset Survived
+## 1     0     0  330911  7.8292              Q    test       NA
+## 2     1     0  363272  7.0000              S    test       NA
+## 3     0     0  240276  9.6875              Q    test       NA
+## 4     0     0  315154  8.6625              S    test       NA
+## 5     1     1 3101298 12.2875              S    test       NA
+## 6     0     0    7538  9.2250              S    test       NA</code></pre>
+<pre class="r"><code>head(full)</code></pre>
+<pre><code>##   PassengerId Survived Pclass
+## 1           1        0      3
+## 2           2        1      1
+## 3           3        1      3
+## 4           4        1      1
+## 5           5        0      3
+## 6           6        0      3
+##                                                  Name    Sex Age SibSp Parch
+## 1                             Braund, Mr. Owen Harris   male  22     1     0
+## 2 Cumings, Mrs. John Bradley (Florence Briggs Thayer) female  38     1     0
+## 3                              Heikkinen, Miss. Laina female  26     0     0
+## 4        Futrelle, Mrs. Jacques Heath (Lily May Peel) female  35     1     0
+## 5                            Allen, Mr. William Henry   male  35     0     0
+## 6                                    Moran, Mr. James   male  NA     0     0
+##             Ticket    Fare Cabin Embarked Dataset
+## 1        A/5 21171  7.2500              S   train
+## 2         PC 17599 71.2833   C85        C   train
+## 3 STON/O2. 3101282  7.9250              S   train
+## 4           113803 53.1000  C123        S   train
+## 5           373450  8.0500              S   train
+## 6           330877  8.4583              Q   train</code></pre>
+<pre class="r"><code># Missing value check function 
+check_missing_details &lt;- function(df) {
+  data.frame(
+    Column = names(df),
+    Status = sapply(df, function(x) {
+      if (any(is.na(x))) {
+        return(&quot;Has NA&quot;)
+      } else if (is.character(x) &amp;&amp; any(x == &quot;&quot;)) {
+        return(&quot;Has empty strings&quot;)
+      } else {
+        return(&quot;Complete&quot;)
+      }
+    })
+  )
+}
+print(check_missing_details(full))</code></pre>
+<pre><code>##                  Column            Status
+## PassengerId PassengerId          Complete
+## Survived       Survived            Has NA
+## Pclass           Pclass          Complete
+## Name               Name          Complete
+## Sex                 Sex          Complete
+## Age                 Age            Has NA
+## SibSp             SibSp          Complete
+## Parch             Parch          Complete
+## Ticket           Ticket          Complete
+## Fare               Fare            Has NA
+## Cabin             Cabin Has empty strings
+## Embarked       Embarked Has empty strings
+## Dataset         Dataset          Complete</code></pre>
+<pre class="r"><code>full &lt;- full %&gt;%
+  group_by(Sex, Pclass) %&gt;%
+  mutate(Age = ifelse(is.na(Age),
+                      median(Age, na.rm = TRUE),
+                      Age)) %&gt;%
+  ungroup()</code></pre>
+<pre class="r"><code># Replace &quot;Cabin&quot; column into a binary variable column &quot;HasCabin&quot;
+full$Cabin[full$Cabin == &quot;&quot;] &lt;- NA
+full$HasCabin &lt;- ifelse(is.na(full$Cabin), 0L, 1L) # If a cabin is missing (TRUE), return 0; if not missing (FALSE), return 1.
+full &lt;- full %&gt;% select(-Cabin) # Remove the original column</code></pre>
+<pre class="r"><code>unique(full$Embarked)</code></pre>
+<pre><code>## [1] &quot;S&quot; &quot;C&quot; &quot;Q&quot; &quot;&quot;</code></pre>
+<pre class="r"><code>table(full$Embarked)</code></pre>
+<pre><code>## 
+##       C   Q   S 
+##   2 270 123 914</code></pre>
+<pre class="r"><code>full$Embarked[full$Embarked == &quot;&quot;] &lt;- NA
+unique(full$Embarked)</code></pre>
+<pre><code>## [1] &quot;S&quot; &quot;C&quot; &quot;Q&quot; NA</code></pre>
+<pre class="r"><code>most_common_embarked &lt;- names(which.max(table(full$Embarked)))
+full$Embarked[is.na(full$Embarked)] &lt;- most_common_embarked</code></pre>
+<pre class="r"><code>unique(full$Embarked)</code></pre>
+<pre><code>## [1] &quot;S&quot; &quot;C&quot; &quot;Q&quot;</code></pre>
+<pre class="r"><code>table(full$Embarked)</code></pre>
+<pre><code>## 
+##   C   Q   S 
+## 270 123 916</code></pre>
+<pre class="r"><code>full &lt;- full %&gt;%
+  group_by(Pclass) %&gt;%
+  mutate(Fare = ifelse(is.na(Fare),
+                       median(Fare, na.rm = TRUE),
+                       Fare)) %&gt;%
+  ungroup()</code></pre>
+<pre class="r"><code># Drop unneeded columns before type conversion
+full &lt;- full %&gt;% select(-c(PassengerId, Ticket))</code></pre>
+<pre class="r"><code># Missing value check
+print(check_missing_details(full))</code></pre>
+<pre><code>##            Column   Status
+## Survived Survived   Has NA
+## Pclass     Pclass Complete
+## Name         Name Complete
+## Sex           Sex Complete
+## Age           Age Complete
+## SibSp       SibSp Complete
+## Parch       Parch Complete
+## Fare         Fare Complete
+## Embarked Embarked Complete
+## Dataset   Dataset Complete
+## HasCabin HasCabin Complete</code></pre>
+<pre class="r"><code>str(full)</code></pre>
+<pre><code>## tibble [1,309 × 11] (S3: tbl_df/tbl/data.frame)
+##  $ Survived: int [1:1309] 0 1 1 1 0 0 0 0 1 1 ...
+##  $ Pclass  : int [1:1309] 3 1 3 1 3 3 1 3 3 2 ...
+##  $ Name    : chr [1:1309] &quot;Braund, Mr. Owen Harris&quot; &quot;Cumings, Mrs. John Bradley (Florence Briggs Thayer)&quot; &quot;Heikkinen, Miss. Laina&quot; &quot;Futrelle, Mrs. Jacques Heath (Lily May Peel)&quot; ...
+##  $ Sex     : chr [1:1309] &quot;male&quot; &quot;female&quot; &quot;female&quot; &quot;female&quot; ...
+##  $ Age     : num [1:1309] 22 38 26 35 35 25 54 2 27 14 ...
+##  $ SibSp   : int [1:1309] 1 1 0 1 0 0 0 3 0 1 ...
+##  $ Parch   : int [1:1309] 0 0 0 0 0 0 0 1 2 0 ...
+##  $ Fare    : num [1:1309] 7.25 71.28 7.92 53.1 8.05 ...
+##  $ Embarked: chr [1:1309] &quot;S&quot; &quot;C&quot; &quot;S&quot; &quot;S&quot; ...
+##  $ Dataset : chr [1:1309] &quot;train&quot; &quot;train&quot; &quot;train&quot; &quot;train&quot; ...
+##  $ HasCabin: int [1:1309] 0 1 0 1 0 0 1 0 0 0 ...</code></pre>
+<pre class="r"><code>sapply(full, class)</code></pre>
+<pre><code>##    Survived      Pclass        Name         Sex         Age       SibSp 
+##   &quot;integer&quot;   &quot;integer&quot; &quot;character&quot; &quot;character&quot;   &quot;numeric&quot;   &quot;integer&quot; 
+##       Parch        Fare    Embarked     Dataset    HasCabin 
+##   &quot;integer&quot;   &quot;numeric&quot; &quot;character&quot; &quot;character&quot;   &quot;integer&quot;</code></pre>
+<pre class="r"><code>full$Pclass   &lt;- as.factor(full$Pclass)
+full$Sex      &lt;- as.factor(full$Sex)
+full$Embarked &lt;- as.factor(full$Embarked)
+full$HasCabin &lt;- as.factor(full$HasCabin)</code></pre>
+<pre class="r"><code>str(full)</code></pre>
+<pre><code>## tibble [1,309 × 11] (S3: tbl_df/tbl/data.frame)
+##  $ Survived: int [1:1309] 0 1 1 1 0 0 0 0 1 1 ...
+##  $ Pclass  : Factor w/ 3 levels &quot;1&quot;,&quot;2&quot;,&quot;3&quot;: 3 1 3 1 3 3 1 3 3 2 ...
+##  $ Name    : chr [1:1309] &quot;Braund, Mr. Owen Harris&quot; &quot;Cumings, Mrs. John Bradley (Florence Briggs Thayer)&quot; &quot;Heikkinen, Miss. Laina&quot; &quot;Futrelle, Mrs. Jacques Heath (Lily May Peel)&quot; ...
+##  $ Sex     : Factor w/ 2 levels &quot;female&quot;,&quot;male&quot;: 2 1 1 1 2 2 2 2 1 1 ...
+##  $ Age     : num [1:1309] 22 38 26 35 35 25 54 2 27 14 ...
+##  $ SibSp   : int [1:1309] 1 1 0 1 0 0 0 3 0 1 ...
+##  $ Parch   : int [1:1309] 0 0 0 0 0 0 0 1 2 0 ...
+##  $ Fare    : num [1:1309] 7.25 71.28 7.92 53.1 8.05 ...
+##  $ Embarked: Factor w/ 3 levels &quot;C&quot;,&quot;Q&quot;,&quot;S&quot;: 3 1 3 3 3 2 3 3 3 1 ...
+##  $ Dataset : chr [1:1309] &quot;train&quot; &quot;train&quot; &quot;train&quot; &quot;train&quot; ...
+##  $ HasCabin: Factor w/ 2 levels &quot;0&quot;,&quot;1&quot;: 1 2 1 2 1 1 2 1 1 1 ...</code></pre>
+<pre class="r"><code>sapply(full, class)</code></pre>
+<pre><code>##    Survived      Pclass        Name         Sex         Age       SibSp 
+##   &quot;integer&quot;    &quot;factor&quot; &quot;character&quot;    &quot;factor&quot;   &quot;numeric&quot;   &quot;integer&quot; 
+##       Parch        Fare    Embarked     Dataset    HasCabin 
+##   &quot;integer&quot;   &quot;numeric&quot;    &quot;factor&quot; &quot;character&quot;    &quot;factor&quot;</code></pre>
 </div>
 <div id="feature-transformation-and-engineering" class="section level2">
 <h2>Feature Transformation and Engineering</h2>
+<p>Step 2.1: Creating Family Size: Combine the SibSp (siblings/spouses)
+and Parch (parents/children) columns to create a new numerical feature
+called FamilySize.</p>
+<pre class="r"><code>full &lt;- full %&gt;%
+  mutate(FamilySize = SibSp + Parch + 1)</code></pre>
+<pre class="r"><code>summary(full$FamilySize)</code></pre>
+<pre><code>##    Min. 1st Qu.  Median    Mean 3rd Qu.    Max. 
+##   1.000   1.000   1.000   1.884   2.000  11.000</code></pre>
+<pre class="r"><code>table(full$FamilySize)</code></pre>
+<pre><code>## 
+##   1   2   3   4   5   6   7   8  11 
+## 790 235 159  43  22  25  16   8  11</code></pre>
+<p>Step 2.2: Extracting Titles: Create a new feature Title. Then, group
+the rarest titles into an “Other” category.</p>
+<pre class="r"><code># Extract the word ending with a dot (e.g., &quot;Mr.&quot;, &quot;Mrs.&quot;, &quot;Dr.&quot;)
+full &lt;- full %&gt;%
+  mutate(Title = sub(&quot;.*, (.*?)\\..*&quot;, &quot;\\1&quot;, Name))
+# Clean up spacing just in case
+full$Title &lt;- trimws(full$Title)
+# Inspect unique titles
+table(full$Title)</code></pre>
+<pre><code>## 
+##         Capt          Col          Don         Dona           Dr     Jonkheer 
+##            1            4            1            1            8            1 
+##         Lady        Major       Master         Miss         Mlle          Mme 
+##            1            2           61          260            2            1 
+##           Mr          Mrs           Ms          Rev          Sir the Countess 
+##          757          197            2            8            1            1</code></pre>
+<pre class="r"><code># Group rare titles into &quot;Other&quot;
+rare_titles &lt;- c(&quot;Capt&quot;, &quot;Col&quot;, &quot;Don&quot;, &quot;Dr&quot;, &quot;Jonkheer&quot;, &quot;Lady&quot;, &quot;Major&quot;,
+                 &quot;Rev&quot;, &quot;Sir&quot;, &quot;the Countess&quot;, &quot;Dona&quot;)
+
+full$Title[full$Title %in% rare_titles] &lt;- &quot;Other&quot;
+# Merge some equivalent titles for simplicity
+full$Title[full$Title %in% c(&quot;Mlle&quot;, &quot;Ms&quot;)] &lt;- &quot;Miss&quot;
+full$Title[full$Title == &quot;Mme&quot;] &lt;- &quot;Mrs&quot;</code></pre>
+<pre class="r"><code># Convert Title to a factor
+full$Title &lt;- as.factor(full$Title)
+table(full$Title)</code></pre>
+<pre><code>## 
+## Master   Miss     Mr    Mrs  Other 
+##     61    264    757    198     29</code></pre>
+<p>Step 2.3: Creating Age Groups : Transform the numerical Age variable
+into an ordered categorical variable ( AgeGroup ) by creating relevant
+bins (e.g., ‘Child’, ‘Adolescent’, ‘Adult’, ‘Senior’).</p>
+<pre class="r"><code>full &lt;- full %&gt;%
+  mutate(
+    AgeGroup = case_when(
+      Age &lt; 13 ~ &quot;Child&quot;,
+      Age &gt;= 13 &amp; Age &lt; 18 ~ &quot;Teen&quot;,
+      Age &gt;= 18 &amp; Age &lt; 60 ~ &quot;Adult&quot;,
+      Age &gt;= 60 ~ &quot;Senior&quot;,
+      TRUE ~ NA_character_   # safety for any remaining missing values
+    )
+  )
+
+# Convert to ordered factor (logical life order)
+full$AgeGroup &lt;- factor(full$AgeGroup,
+                        levels = c(&quot;Child&quot;, &quot;Teen&quot;, &quot;Adult&quot;, &quot;Senior&quot;),
+                        ordered = TRUE)</code></pre>
+<pre class="r"><code># Verify the result
+summary(full$AgeGroup)</code></pre>
+<pre><code>##  Child   Teen  Adult Senior 
+##     94     60   1115     40</code></pre>
+<p>Step 2.4: Analyzing Fare Per Person: Some tickets ( Ticket ) were
+purchased for multiple people. Create a new feature FarePerPerson by
+dividing the Fare by FamilySize for passengers traveling in groups.</p>
+<pre class="r"><code>full &lt;- full %&gt;%
+  mutate(
+    FarePerPerson = ifelse(FamilySize &gt; 1,
+                           Fare / FamilySize,
+                           Fare)
+  )
+summary(full$FarePerPerson)</code></pre>
+<pre><code>##    Min. 1st Qu.  Median    Mean 3rd Qu.    Max. 
+##   0.000   7.453   8.458  20.509  24.150 512.329</code></pre>
+<pre class="r"><code>full &lt;- full %&gt;%
+  mutate(
+    IsAlone = ifelse(FamilySize == 1, 1, 0),
+    FareGroup = cut(FarePerPerson,
+                    breaks = c(-Inf, 7.5, 20, 50, Inf),
+                    labels = c(&quot;Low&quot;, &quot;Medium&quot;, &quot;High&quot;, &quot;Luxury&quot;))
+  )
+
+# Convert to factor for readability
+full$IsAlone &lt;- factor(full$IsAlone, levels = c(0, 1), labels = c(&quot;No&quot;, &quot;Yes&quot;))
+full$FareGroup &lt;- factor(full$FareGroup, ordered = TRUE)
+summary(full$IsAlone)</code></pre>
+<pre><code>##  No Yes 
+## 519 790</code></pre>
+<pre class="r"><code>summary(full$FareGroup)</code></pre>
+<pre><code>##    Low Medium   High Luxury 
+##    331    639    236    103</code></pre>
+<pre class="r"><code>print(check_missing_details(full))</code></pre>
+<pre><code>##                      Column   Status
+## Survived           Survived   Has NA
+## Pclass               Pclass Complete
+## Name                   Name Complete
+## Sex                     Sex Complete
+## Age                     Age Complete
+## SibSp                 SibSp Complete
+## Parch                 Parch Complete
+## Fare                   Fare Complete
+## Embarked           Embarked Complete
+## Dataset             Dataset Complete
+## HasCabin           HasCabin Complete
+## FamilySize       FamilySize Complete
+## Title                 Title Complete
+## AgeGroup           AgeGroup Complete
+## FarePerPerson FarePerPerson Complete
+## IsAlone             IsAlone Complete
+## FareGroup         FareGroup Complete</code></pre>
+<pre class="r"><code>sapply(full, class)</code></pre>
+<pre><code>## $Survived
+## [1] &quot;integer&quot;
+## 
+## $Pclass
+## [1] &quot;factor&quot;
+## 
+## $Name
+## [1] &quot;character&quot;
+## 
+## $Sex
+## [1] &quot;factor&quot;
+## 
+## $Age
+## [1] &quot;numeric&quot;
+## 
+## $SibSp
+## [1] &quot;integer&quot;
+## 
+## $Parch
+## [1] &quot;integer&quot;
+## 
+## $Fare
+## [1] &quot;numeric&quot;
+## 
+## $Embarked
+## [1] &quot;factor&quot;
+## 
+## $Dataset
+## [1] &quot;character&quot;
+## 
+## $HasCabin
+## [1] &quot;factor&quot;
+## 
+## $FamilySize
+## [1] &quot;numeric&quot;
+## 
+## $Title
+## [1] &quot;factor&quot;
+## 
+## $AgeGroup
+## [1] &quot;ordered&quot; &quot;factor&quot; 
+## 
+## $FarePerPerson
+## [1] &quot;numeric&quot;
+## 
+## $IsAlone
+## [1] &quot;factor&quot;
+## 
+## $FareGroup
+## [1] &quot;ordered&quot; &quot;factor&quot;</code></pre>
+<pre class="r"><code># Split back into train/test
+train_clean &lt;- full %&gt;% filter(Dataset == &quot;train&quot;) %&gt;% select(-Dataset)
+test_clean  &lt;- full %&gt;% filter(Dataset == &quot;test&quot;)  %&gt;% select(-Dataset, -Survived)
+head(train_clean)</code></pre>
+<pre><code>## # A tibble: 6 × 16
+##   Survived Pclass Name           Sex     Age SibSp Parch  Fare Embarked HasCabin
+##      &lt;int&gt; &lt;fct&gt;  &lt;chr&gt;          &lt;fct&gt; &lt;dbl&gt; &lt;int&gt; &lt;int&gt; &lt;dbl&gt; &lt;fct&gt;    &lt;fct&gt;   
+## 1        0 3      Braund, Mr. O… male     22     1     0  7.25 S        0       
+## 2        1 1      Cumings, Mrs.… fema…    38     1     0 71.3  C        1       
+## 3        1 3      Heikkinen, Mi… fema…    26     0     0  7.92 S        0       
+## 4        1 1      Futrelle, Mrs… fema…    35     1     0 53.1  S        1       
+## 5        0 3      Allen, Mr. Wi… male     35     0     0  8.05 S        0       
+## 6        0 3      Moran, Mr. Ja… male     25     0     0  8.46 Q        0       
+## # ℹ 6 more variables: FamilySize &lt;dbl&gt;, Title &lt;fct&gt;, AgeGroup &lt;ord&gt;,
+## #   FarePerPerson &lt;dbl&gt;, IsAlone &lt;fct&gt;, FareGroup &lt;ord&gt;</code></pre>
+<pre class="r"><code>head(test_clean)</code></pre>
+<pre><code>## # A tibble: 6 × 15
+##   Pclass Name   Sex     Age SibSp Parch  Fare Embarked HasCabin FamilySize Title
+##   &lt;fct&gt;  &lt;chr&gt;  &lt;fct&gt; &lt;dbl&gt; &lt;int&gt; &lt;int&gt; &lt;dbl&gt; &lt;fct&gt;    &lt;fct&gt;         &lt;dbl&gt; &lt;fct&gt;
+## 1 3      Kelly… male   34.5     0     0  7.83 Q        0                 1 Mr   
+## 2 3      Wilke… fema…  47       1     0  7    S        0                 2 Mrs  
+## 3 2      Myles… male   62       0     0  9.69 Q        0                 1 Mr   
+## 4 3      Wirz,… male   27       0     0  8.66 S        0                 1 Mr   
+## 5 3      Hirvo… fema…  22       1     1 12.3  S        0                 3 Mrs  
+## 6 3      Svens… male   14       0     0  9.22 S        0                 1 Mr   
+## # ℹ 4 more variables: AgeGroup &lt;ord&gt;, FarePerPerson &lt;dbl&gt;, IsAlone &lt;fct&gt;,
+## #   FareGroup &lt;ord&gt;</code></pre>
 </div>
 <div id="visualization-and-exploration" class="section level2">
 <h2>Visualization and Exploration</h2>
+<pre class="r"><code>library(ggplot2)</code></pre>
 </div>
 <div id="modeling-and-prediction-data-science" class="section level2">
 <h2>Modeling and Prediction (Data Science)</h2>

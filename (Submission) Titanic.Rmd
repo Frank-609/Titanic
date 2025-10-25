@@ -27,9 +27,236 @@ Untergang der Titanic (translation: "Sinking of the Titanic"), a 1912 illustrati
 
 ## Data Cleaning and Preparation
 
+```{r}
+library(dplyr)
+```
+
+```{r}
+# Load datasets
+train <- read.csv("train.csv", stringsAsFactors = FALSE)
+test  <- read.csv("test.csv",  stringsAsFactors = FALSE)
+```
+
+```{r}
+# Combine train & test temporarily for consistent cleaning (mark origin)
+train$Dataset <- "train"
+test$Dataset  <- "test"
+test$Survived <- NA  # add a column "Survived" containing NA
+full <- bind_rows(train, test)
+head(train)
+head(test)
+head(full)
+```
+
+```{r}
+# Missing value check function 
+check_missing_details <- function(df) {
+  data.frame(
+    Column = names(df),
+    Status = sapply(df, function(x) {
+      if (any(is.na(x))) {
+        return("Has NA")
+      } else if (is.character(x) && any(x == "")) {
+        return("Has empty strings")
+      } else {
+        return("Complete")
+      }
+    })
+  )
+}
+print(check_missing_details(full))
+```
+
+```{r}
+full <- full %>%
+  group_by(Sex, Pclass) %>%
+  mutate(Age = ifelse(is.na(Age),
+                      median(Age, na.rm = TRUE),
+                      Age)) %>%
+  ungroup()
+```
+
+```{r}
+# Replace "Cabin" column into a binary variable column "HasCabin"
+full$Cabin[full$Cabin == ""] <- NA
+full$HasCabin <- ifelse(is.na(full$Cabin), 0L, 1L) # If a cabin is missing (TRUE), return 0; if not missing (FALSE), return 1.
+full <- full %>% select(-Cabin) # Remove the original column
+```
+
+```{r}
+unique(full$Embarked)
+table(full$Embarked)
+```
+
+```{r}
+full$Embarked[full$Embarked == ""] <- NA
+unique(full$Embarked)
+```
+
+```{r}
+most_common_embarked <- names(which.max(table(full$Embarked)))
+full$Embarked[is.na(full$Embarked)] <- most_common_embarked
+```
+
+```{r}
+unique(full$Embarked)
+table(full$Embarked)
+```
+
+```{r}
+full <- full %>%
+  group_by(Pclass) %>%
+  mutate(Fare = ifelse(is.na(Fare),
+                       median(Fare, na.rm = TRUE),
+                       Fare)) %>%
+  ungroup()
+```
+
+```{r}
+# Drop unneeded columns before type conversion
+full <- full %>% select(-c(PassengerId, Ticket))
+```
+
+```{r}
+# Missing value check
+print(check_missing_details(full))
+```
+
+```{r}
+str(full)
+sapply(full, class)
+```
+
+```{r}
+full$Pclass   <- as.factor(full$Pclass)
+full$Sex      <- as.factor(full$Sex)
+full$Embarked <- as.factor(full$Embarked)
+full$HasCabin <- as.factor(full$HasCabin)
+```
+
+```{r}
+str(full)
+sapply(full, class)
+```
+
 ## Feature Transformation and Engineering
 
+Step 2.1: Creating Family Size: Combine the SibSp (siblings/spouses) and Parch (parents/children) columns to create a new numerical feature called FamilySize.
+
+```{r}
+full <- full %>%
+  mutate(FamilySize = SibSp + Parch + 1)
+```
+
+```{r}
+summary(full$FamilySize)
+table(full$FamilySize)
+```
+
+Step 2.2: Extracting Titles: Create a new feature Title. Then, group the rarest titles into an "Other" category.
+
+```{r}
+# Extract the word ending with a dot (e.g., "Mr.", "Mrs.", "Dr.")
+full <- full %>%
+  mutate(Title = sub(".*, (.*?)\\..*", "\\1", Name))
+# Clean up spacing just in case
+full$Title <- trimws(full$Title)
+# Inspect unique titles
+table(full$Title)
+```
+```{r}
+# Group rare titles into "Other"
+rare_titles <- c("Capt", "Col", "Don", "Dr", "Jonkheer", "Lady", "Major",
+                 "Rev", "Sir", "the Countess", "Dona")
+
+full$Title[full$Title %in% rare_titles] <- "Other"
+# Merge some equivalent titles for simplicity
+full$Title[full$Title %in% c("Mlle", "Ms")] <- "Miss"
+full$Title[full$Title == "Mme"] <- "Mrs"
+```
+
+```{r}
+# Convert Title to a factor
+full$Title <- as.factor(full$Title)
+table(full$Title)
+```
+
+Step 2.3: Creating Age Groups : Transform the numerical Age variable into an ordered categorical variable ( AgeGroup ) by creating relevant bins (e.g., 'Child', 'Adolescent', 'Adult', 'Senior').
+
+```{r}
+full <- full %>%
+  mutate(
+    AgeGroup = case_when(
+      Age < 13 ~ "Child",
+      Age >= 13 & Age < 18 ~ "Teen",
+      Age >= 18 & Age < 60 ~ "Adult",
+      Age >= 60 ~ "Senior",
+      TRUE ~ NA_character_   # safety for any remaining missing values
+    )
+  )
+
+# Convert to ordered factor (logical life order)
+full$AgeGroup <- factor(full$AgeGroup,
+                        levels = c("Child", "Teen", "Adult", "Senior"),
+                        ordered = TRUE)
+```
+
+```{r}
+# Verify the result
+summary(full$AgeGroup)
+```
+
+Step 2.4: Analyzing Fare Per Person: Some tickets ( Ticket ) were purchased for multiple
+people. Create a new feature FarePerPerson by dividing the Fare by FamilySize for
+passengers traveling in groups.
+
+```{r}
+full <- full %>%
+  mutate(
+    FarePerPerson = ifelse(FamilySize > 1,
+                           Fare / FamilySize,
+                           Fare)
+  )
+summary(full$FarePerPerson)
+```
+
+```{r}
+full <- full %>%
+  mutate(
+    IsAlone = ifelse(FamilySize == 1, 1, 0),
+    FareGroup = cut(FarePerPerson,
+                    breaks = c(-Inf, 7.5, 20, 50, Inf),
+                    labels = c("Low", "Medium", "High", "Luxury"))
+  )
+
+# Convert to factor for readability
+full$IsAlone <- factor(full$IsAlone, levels = c(0, 1), labels = c("No", "Yes"))
+full$FareGroup <- factor(full$FareGroup, ordered = TRUE)
+summary(full$IsAlone)
+summary(full$FareGroup)
+```
+
+
+
+```{r}
+print(check_missing_details(full))
+sapply(full, class)
+```
+
+```{r}
+# Split back into train/test
+train_clean <- full %>% filter(Dataset == "train") %>% select(-Dataset)
+test_clean  <- full %>% filter(Dataset == "test")  %>% select(-Dataset, -Survived)
+head(train_clean)
+head(test_clean)
+```
+
 ## Visualization and Exploration
+
+```{r}
+library(ggplot2)
+```
+
 
 ## Modeling and Prediction (Data Science)
 
