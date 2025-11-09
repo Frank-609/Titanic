@@ -164,6 +164,7 @@ full$Title <- trimws(full$Title)
 # Inspect unique titles
 table(full$Title)
 ```
+
 ```{r}
 # Group rare titles into "Other"
 rare_titles <- c("Capt", "Col", "Don", "Dr", "Jonkheer", "Lady", "Major",
@@ -206,9 +207,7 @@ full$AgeGroup <- factor(full$AgeGroup,
 summary(full$AgeGroup)
 ```
 
-Step 2.4: Analyzing Fare Per Person: Some tickets ( Ticket ) were purchased for multiple
-people. Create a new feature FarePerPerson by dividing the Fare by FamilySize for
-passengers traveling in groups.
+Step 2.4: Analyzing Fare Per Person: Some tickets ( Ticket ) were purchased for multiple people. Create a new feature FarePerPerson by dividing the Fare by FamilySize for passengers traveling in groups.
 
 ```{r}
 full <- full %>%
@@ -219,6 +218,8 @@ full <- full %>%
   )
 summary(full$FarePerPerson)
 ```
+
+Step 2.5: Create any additional columns that you feel is missing
 
 ```{r}
 full <- full %>%
@@ -235,8 +236,6 @@ full$FareGroup <- factor(full$FareGroup, ordered = TRUE)
 summary(full$IsAlone)
 summary(full$FareGroup)
 ```
-
-
 
 ```{r}
 print(check_missing_details(full))
@@ -256,6 +255,105 @@ head(test_clean)
 ```{r}
 library(ggplot2)
 ```
+
+Step 3.1: Survival Rate by Sex and Class: Create a bar chart showing the count of
+survivors and non-survivors, faceted by Sex and Pclass.
+
+```{r}
+train_only <- train_clean
+train_only$Survived <- factor(train_only$Survived,
+                              levels = c(0, 1),
+                              labels = c("Died", "Survived"))
+head(train_only)
+str(train_only$Survived)
+```
+
+
+```{r}
+ggplot(train_only, aes(x = Sex, fill = Survived)) +
+  geom_bar(position = "fill") +
+  facet_wrap(~ Pclass) +
+  labs(title = "Survival Rate by Sex and Passenger Class",
+       x = "Sex", y = "Proportion") +
+  scale_fill_manual(values = c("red", "seagreen3")) +
+  theme_minimal()
+```
+
+Step 3.2: Age Distribution and Survival: Compare the age distributions between
+survivors and non-survivors.
+
+```{r}
+# Option 1: Overlaid histograms (quick view):
+ggplot(train_only, aes(x = Age, fill = Survived)) +
+  geom_histogram(alpha = 0.6, position = "identity", bins = 30) +
+  labs(title = "Age Distribution by Survival Status",
+       x = "Age (years)", y = "Count") +
+  scale_fill_manual(values = c("#d95f02","#1b9e77")) +
+  theme_minimal()
+```
+
+```{r}
+# Option 2: Density plots (cleaner shape comparison):
+ggplot(train_only, aes(x = Age, color = Survived, fill = Survived)) +
+  geom_density(alpha = 0.25) +
+  labs(title = "Age Density by Survival Status",
+       x = "Age (years)", y = "Density") +
+  scale_color_manual(values = c("#d95f02","#1b9e77")) +
+  scale_fill_manual(values = c("#d95f02","#1b9e77")) +
+  theme_minimal()
+```
+
+
+Step 3.3: Relationship between Fare and Survival: Visualize the distribution of Fare
+based on survival status, separated by Pclass .
+
+```{r}
+ggplot(train_only, aes(x = Survived, y = FarePerPerson, fill = Survived)) +
+  geom_boxplot(outlier.alpha = 0.25) +
+  facet_wrap(~ Pclass, scales = "free_y") +
+  labs(title = "Fare per Person by Survival & Class",
+       x = "Survival", y = "Fare per Person (£)") +
+  scale_fill_manual(values = c("#d95f02","#1b9e77")) +
+  theme_minimal()
+```
+
+
+Step 3.4: Impact of Family Size: Create a visualisation showing the survival rate for
+each FamilySize to determine if people traveling alone or in large families had
+different outcomes.
+
+```{r}
+ggplot(train_only, aes(x = factor(FamilySize), fill = Survived)) +
+  geom_bar(position = "fill") +
+  labs(title = "Survival Rate by Family Size",
+       x = "Family Size", y = "Proportion Survived") +
+  scale_fill_manual(values = c("#d95f02","#1b9e77")) +
+  theme_minimal()
+```
+
+Step 3.5: Add 2 pertinent visualisations of your liking.
+
+```{r}
+# From IsAlone
+ggplot(train_only, aes(x = IsAlone, fill = Survived)) +
+  geom_bar(position = "fill") +
+  labs(title = "Survival Rate: Traveling Alone vs With Family",
+       x = "Is Alone", y = "Proportion Survived") +
+  scale_fill_manual(values = c("#d95f02","#1b9e77")) +
+  theme_minimal()
+```
+
+```{r}
+# From FareGroup
+ggplot(train_only, aes(x = FareGroup, fill = Survived)) +
+  geom_bar(position = "fill") +
+  labs(title = "Survival Rate by Fare Group",
+       x = "Fare Group", y = "Proportion Survived") +
+  scale_fill_manual(values = c("#d95f02","#1b9e77")) +
+  theme_minimal()
+```
+
+
 
 
 ## Modeling and Prediction (Data Science)
