@@ -354,9 +354,239 @@ ggplot(train_only, aes(x = FareGroup, fill = Survived)) +
 ```
 
 
-
-
 ## Modeling and Prediction (Data Science)
+
+Step 4.1: Baseline Model: Train a first logistic regression model to predict the Survived
+variable using only the basic features ( Pclass , Sex , Age ).
+
+```{r}
+# Prepare the data, make sure that all columns are fectors except the Age
+baseline_data <- train_clean %>%
+  select(Survived, Pclass, Sex, Age)
+baseline_data$Survived <- factor(baseline_data$Survived, levels = c(0, 1))
+str(baseline_data)
+```
+
+```{r}
+baseline_model <- glm(Survived ~ Pclass + Sex + Age,
+                      data = baseline_data,
+                      family = binomial)
+summary(baseline_model)
+```
+```{r}
+# Predict probabilities
+train_preds <- predict(baseline_model, type = "response")
+
+# Convert probabilities to 0/1 predictions
+train_pred_class <- ifelse(train_preds > 0.5, 1, 0)
+
+# Compare to actual
+conf_matrix <- table(Predicted = train_pred_class, Actual = baseline_data$Survived)
+conf_matrix
+
+# Calculate accuracy
+accuracy <- mean(train_pred_class == baseline_data$Survived)
+cat("Baseline model accuracy:", round(accuracy * 100, 2), "%\n")
+```
+Step 4.2: Improved Model: Train a second logistic regression model that includes the
+new features you engineered.
+
+```{r}
+# Select relevant columns for the model
+improved_data <- train_clean %>%
+  select(Survived, Pclass, Sex, Age, FamilySize, Title, AgeGroup,
+         FarePerPerson, IsAlone, FareGroup)
+
+# Ensure categorical variables are factors
+improved_data <- improved_data %>%
+  mutate(
+    Survived = factor(Survived, levels = c(0, 1)),
+    Pclass = factor(Pclass),
+    Sex = factor(Sex),
+    Title = factor(Title),
+    AgeGroup = factor(AgeGroup, ordered = TRUE),
+    IsAlone = factor(IsAlone),
+    FareGroup = factor(FareGroup, ordered = TRUE)
+  )
+
+# Fit logistic regression model
+improved_model <- glm(Survived ~ Pclass + Sex + Age + FamilySize + Title +
+                        AgeGroup + FarePerPerson + IsAlone + FareGroup,
+                      data = improved_data,
+                      family = binomial)
+
+# Show model summary
+summary(improved_model)
+```
+
+```{r}
+# Predict probabilities
+train_preds2 <- predict(improved_model, type = "response")
+
+# Convert probabilities to 0/1 predictions
+train_pred_class2 <- ifelse(train_preds2 > 0.5, 1, 0)
+
+# Compare to actual
+conf_matrix2 <- table(Predicted = train_pred_class2, Actual = improved_data$Survived)
+conf_matrix2
+
+# Calculate accuracy
+accuracy2 <- mean(train_pred_class2 == improved_data$Survived)
+cat("Improved model accuracy:", round(accuracy2 * 100, 2), "%\n")
+
+# Compare to baseline
+cat("Baseline model accuracy:", round(accuracy * 100, 2),
+    "%  →  Improved model accuracy:", round(accuracy2 * 100, 2), "%\n")
+```
+
+Step 4.3: Decision Tree Model: Train a decision tree model (using the rpart package) to get a visual representation of the decision rules that lead to a survival prediction.
+
+
+```{r}
+# # Packages
+library(rpart)
+library(rpart.plot)
+
+# We'll model on the cleaned/training rows only
+data_dt <- train_clean %>%
+  select(Survived, Pclass, Sex, Age, FamilySize, Title,
+         FarePerPerson, IsAlone, AgeGroup, FareGroup)
+
+# Ensure types are correct
+data_dt <- data_dt %>%
+  mutate(
+    Survived = factor(Survived, levels = c(0,1), labels = c("Died","Survived")),
+    Pclass = factor(Pclass),
+    Sex = factor(Sex),
+    Title = factor(Title),
+    IsAlone = factor(IsAlone),
+    AgeGroup = factor(AgeGroup, ordered = TRUE),
+    FareGroup = factor(FareGroup, ordered = TRUE)
+  )
+```
+
+```{r}
+# Train a basic decision tree
+set.seed(42)
+
+tree_fit <- rpart(
+  Survived ~ Pclass + Sex + Age + FamilySize + Title +
+             FarePerPerson + IsAlone + AgeGroup + FareGroup,
+  data = data_dt,
+  method = "class",                   # classification tree
+  control = rpart.control(
+    cp = 0.01,                        # complexity parameter (pruning strength)
+    minsplit = 20,                    # min samples to try a split
+    maxdepth = 5                      # keep the tree readable
+  )
+)
+
+printcp(tree_fit)     # cp table (cross-validated error)
+
+best_cp <- tree_fit$cptable[which.min(tree_fit$cptable[,"xerror"]), "CP"]
+tree_pruned <- prune(tree_fit, cp = best_cp)
+```
+
+```{r}
+# Visualize the tree
+# Plot the initial tree
+rpart.plot(tree_fit, type = 3, extra = 104, fallen.leaves = TRUE,
+           under = TRUE, faclen = 0, tweak = 1.0,
+           main = "Decision Tree: Titanic Survival")
+
+# (Optional) Plot the pruned tree if you pruned
+rpart.plot(tree_pruned, type = 3, extra = 104, fallen.leaves = TRUE,
+           under = TRUE, faclen = 0, tweak = 1.0,
+           main = "Pruned Decision Tree: Titanic Survival")
+```
+
+```{r}
+# Use the (pruned if available) model for predictions
+fit_to_use <- if (exists("tree_pruned")) tree_pruned else tree_fit
+
+pred_prob <- predict(fit_to_use, newdata = data_dt, type = "prob")[, "Survived"]
+pred_cls  <- ifelse(pred_prob > 0.5, "Survived", "Died") |> factor(levels = c("Died","Survived"))
+
+cm <- table(Predicted = pred_cls, Actual = data_dt$Survived)
+cm
+acc <- mean(pred_cls == data_dt$Survived)
+cat("Decision tree accuracy (train):", round(acc*100, 2), "%\n")
+```
+
+```{r}
+sort(fit_to_use$variable.importance, decreasing = TRUE)
+```
+
+```{r}
+test_preds_prob <- predict(fit_to_use, newdata = test_clean, type = "prob")[, "Survived"]
+test_preds_cls  <- ifelse(test_preds_prob > 0.5, 1, 0)  # back to 0/1 for Kaggle
+
+# Example submission frame (assuming test_clean has PassengerId)
+submission <- data.frame(PassengerId = test$PassengerId, Survived = test_preds_cls)
+head(submission)
+```
+
+Step 4.4: Model Evaluation: Compare the performance of your models using a confusion matrix to calculate accuracy and analyze the feature importance for each model.
+
+```{r}
+# Baseline logistic regression predictions
+baseline_pred <- predict(baseline_model, type = "response")
+baseline_class <- ifelse(baseline_pred > 0.5, 1, 0)
+
+# Confusion matrix
+baseline_cm <- table(Predicted = baseline_class, Actual = baseline_data$Survived)
+baseline_acc <- mean(baseline_class == baseline_data$Survived)
+
+cat("Baseline logistic model accuracy:", round(baseline_acc * 100, 2), "%\n")
+baseline_cm
+```
+
+```{r}
+improved_pred <- predict(improved_model, type = "response")
+improved_class <- ifelse(improved_pred > 0.5, 1, 0)
+
+improved_cm <- table(Predicted = improved_class, Actual = improved_data$Survived)
+improved_acc <- mean(improved_class == improved_data$Survived)
+
+cat("Improved logistic model accuracy:", round(improved_acc * 100, 2), "%\n")
+improved_cm
+```
+
+
+```{r}
+# Predict on training data
+tree_pred <- predict(tree_fit, newdata = data_dt, type = "class")
+
+# Confusion matrix
+tree_cm <- table(Predicted = tree_pred, Actual = data_dt$Survived)
+tree_acc <- mean(tree_pred == data_dt$Survived)
+
+cat("Decision Tree accuracy:", round(tree_acc * 100, 2), "%\n")
+tree_cm
+```
+```{r}
+model_comparison <- data.frame(
+  Model = c("Baseline Logistic", "Improved Logistic", "Decision Tree"),
+  Accuracy = c(baseline_acc, improved_acc, tree_acc)
+)
+model_comparison
+
+```
+
+```{r}
+importance_df <- data.frame(
+  Feature = names(tree_fit$variable.importance),
+  Importance = as.numeric(tree_fit$variable.importance)
+)
+ggplot(importance_df, aes(x = reorder(Feature, Importance), y = Importance)) +
+  geom_col(fill = "steelblue") +
+  coord_flip() +
+  labs(title = "Decision Tree Feature Importance",
+       x = "Feature", y = "Importance") +
+  theme_minimal()
+
+```
+
 
 ## Resources
 
