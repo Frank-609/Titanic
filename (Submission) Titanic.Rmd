@@ -23,32 +23,33 @@ Untergang der Titanic (translation: "Sinking of the Titanic"), a 1912 illustrati
 
 ### In this analysis, passenger data will be examined to uncover the factors that influenced survival. Different predictive models will be developed to estimate survival chances, supported by visual insights and a data-driven interpretation of this tragic event.<br>
 
-%apply transformation on both the train set and later in the test set
 
 ## Data Cleaning and Preparation
 
-```{r}
-library(dplyr)
-```
+Load the datasets, then combine train & test temporarily for consistent cleaning (mark origin)
 
-```{r}
+```{r, include=FALSE}
+library(dplyr)
+
 # Load datasets
 train <- read.csv("train.csv", stringsAsFactors = FALSE)
 test  <- read.csv("test.csv",  stringsAsFactors = FALSE)
-```
 
-```{r}
-# Combine train & test temporarily for consistent cleaning (mark origin)
 train$Dataset <- "train"
 test$Dataset  <- "test"
 test$Survived <- NA  # add a column "Survived" containing NA
 full <- bind_rows(train, test)
+```
+
+```{r, include = FALSE}
 head(train)
 head(test)
 head(full)
 ```
 
-```{r}
+Check missing values
+
+```{r, echo = FALSE}
 # Missing value check function 
 check_missing_details <- function(df) {
   data.frame(
@@ -67,7 +68,9 @@ check_missing_details <- function(df) {
 print(check_missing_details(full))
 ```
 
-```{r}
+Handled missing ages by using the median age group-wise by passenger class and sex for a more accurate estimate.
+
+```{r, include=FALSE}
 full <- full %>%
   group_by(Sex, Pclass) %>%
   mutate(Age = ifelse(is.na(Age),
@@ -76,34 +79,41 @@ full <- full %>%
   ungroup()
 ```
 
-```{r}
+Passengers with a recorded cabin number were considered to have a cabin, while missing or empty entries indicated no cabin. This column was therefore converted into a binary variable named "HasCabin".
+
+```{r, include=FALSE}
 # Replace "Cabin" column into a binary variable column "HasCabin"
 full$Cabin[full$Cabin == ""] <- NA
 full$HasCabin <- ifelse(is.na(full$Cabin), 0L, 1L) # If a cabin is missing (TRUE), return 0; if not missing (FALSE), return 1.
 full <- full %>% select(-Cabin) # Remove the original column
 ```
 
-```{r}
+```{r, include=FALSE}
+# Visualize with empty strings
 unique(full$Embarked)
 table(full$Embarked)
 ```
 
-```{r}
+```{r, include=FALSE}
+# Visualize with NA
 full$Embarked[full$Embarked == ""] <- NA
 unique(full$Embarked)
 ```
 
-```{r}
+Missing values in the Embarked column were replaced with the most frequent port of embarkation.
+
+```{r, include=FALSE}
 most_common_embarked <- names(which.max(table(full$Embarked)))
 full$Embarked[is.na(full$Embarked)] <- most_common_embarked
-```
 
-```{r}
+# Visualize result
 unique(full$Embarked)
 table(full$Embarked)
 ```
 
-```{r}
+Although not mentioned in the instructions, we noticed that Fare also contained missing values, which we replaced with the median fare.
+
+```{r, include=FALSE}
 full <- full %>%
   group_by(Pclass) %>%
   mutate(Fare = ifelse(is.na(Fare),
@@ -112,50 +122,67 @@ full <- full %>%
   ungroup()
 ```
 
-```{r}
+Droped unneeded columns that won't make any difference in terms of survival like the Passenger Id or Ticket number  
+  
+Check that the dataset is complete
+
+```{r, include=FALSE}
 # Drop unneeded columns before type conversion
 full <- full %>% select(-c(PassengerId, Ticket))
 ```
 
-```{r}
+```{r, echo=FALSE}
 # Missing value check
 print(check_missing_details(full))
 ```
 
-```{r}
+```{r, include=FALSE}
 str(full)
+```
+
+To ensure proper data processing, categorical variables must be correctly encoded as factors.
+
+```{r, echo=FALSE}
 sapply(full, class)
 ```
 
-```{r}
+After checking the data types of each column, we noticed that Pclass, Sex, Embarked, and HasCabin were not stored as factors, so we converted them accordingly.
+
+```{r, include=FALSE}
 full$Pclass   <- as.factor(full$Pclass)
 full$Sex      <- as.factor(full$Sex)
 full$Embarked <- as.factor(full$Embarked)
 full$HasCabin <- as.factor(full$HasCabin)
 ```
 
-```{r}
+```{r, include=FALSE}
 str(full)
+```
+
+
+```{r, echo=FALSE}
 sapply(full, class)
 ```
 
 ## Feature Transformation and Engineering
 
-Step 2.1: Creating Family Size: Combine the SibSp (siblings/spouses) and Parch (parents/children) columns to create a new numerical feature called FamilySize.
+Combine the SibSp (siblings/spouses) and Parch (parents/children) columns to create a new numerical feature called FamilySize.
 
-```{r}
+```{r, include =FALSE}
 full <- full %>%
   mutate(FamilySize = SibSp + Parch + 1)
+# Remove redundant columns (SibSp and Parch)
+full <- full %>% select(-SibSp, -Parch)
+summary(full$FamilySize)
 ```
 
-```{r}
-summary(full$FamilySize)
+```{r, echo=FALSE}
 table(full$FamilySize)
 ```
 
-Step 2.2: Extracting Titles: Create a new feature Title. Then, group the rarest titles into an "Other" category.
+Create a Title column. Then, group the rarest titles into an "Other" category.
 
-```{r}
+```{r, echo=FALSE}
 # Extract the word ending with a dot (e.g., "Mr.", "Mrs.", "Dr.")
 full <- full %>%
   mutate(Title = sub(".*, (.*?)\\..*", "\\1", Name))
@@ -165,7 +192,7 @@ full$Title <- trimws(full$Title)
 table(full$Title)
 ```
 
-```{r}
+```{r, echo=FALSE}
 # Group rare titles into "Other"
 rare_titles <- c("Capt", "Col", "Don", "Dr", "Jonkheer", "Lady", "Major",
                  "Rev", "Sir", "the Countess", "Dona")
@@ -174,17 +201,19 @@ full$Title[full$Title %in% rare_titles] <- "Other"
 # Merge some equivalent titles for simplicity
 full$Title[full$Title %in% c("Mlle", "Ms")] <- "Miss"
 full$Title[full$Title == "Mme"] <- "Mrs"
-```
 
-```{r}
 # Convert Title to a factor
 full$Title <- as.factor(full$Title)
 table(full$Title)
 ```
 
-Step 2.3: Creating Age Groups : Transform the numerical Age variable into an ordered categorical variable ( AgeGroup ) by creating relevant bins (e.g., 'Child', 'Adolescent', 'Adult', 'Senior').
+Creating Age Groups: Transform the numerical Age variable into an ordered categorical variable "AgeGroup"  
+Age < 13: "Child"  
+13 <= Age < 18: "Teen"  
+18 <= Age < 60: "Adult"  
+Age >= 60: "Senior"  
 
-```{r}
+```{r, echo=FALSE}
 full <- full %>%
   mutate(
     AgeGroup = case_when(
@@ -200,16 +229,14 @@ full <- full %>%
 full$AgeGroup <- factor(full$AgeGroup,
                         levels = c("Child", "Teen", "Adult", "Senior"),
                         ordered = TRUE)
-```
 
-```{r}
 # Verify the result
 summary(full$AgeGroup)
 ```
 
-Step 2.4: Analyzing Fare Per Person: Some tickets ( Ticket ) were purchased for multiple people. Create a new feature FarePerPerson by dividing the Fare by FamilySize for passengers traveling in groups.
+Some tickets were purchased for multiple passengers, so a new feature FarePerPerson was created by dividing the total fare by FamilySize.
 
-```{r}
+```{r, include=FALSE}
 full <- full %>%
   mutate(
     FarePerPerson = ifelse(FamilySize > 1,
@@ -219,9 +246,9 @@ full <- full %>%
 summary(full$FarePerPerson)
 ```
 
-Step 2.5: Create any additional columns that you feel is missing
+Two additional features were created: IsAlone, which indicates whether the passenger traveled alone, and FareGroup, which categorizes passengers based on their fare per person.
 
-```{r}
+```{r, echo=FALSE}
 full <- full %>%
   mutate(
     IsAlone = ifelse(FamilySize == 1, 1, 0),
@@ -236,13 +263,19 @@ full$FareGroup <- factor(full$FareGroup, ordered = TRUE)
 summary(full$IsAlone)
 summary(full$FareGroup)
 ```
+Check that the dataset is complete
 
-```{r}
+```{r, echo=FALSE}
 print(check_missing_details(full))
+```
+
+```{r, include = FALSE}
 sapply(full, class)
 ```
 
-```{r}
+Split back the dataset into train and test
+
+```{r, include=FALSE}
 # Split back into train/test
 train_clean <- full %>% filter(Dataset == "train") %>% select(-Dataset)
 test_clean  <- full %>% filter(Dataset == "test")  %>% select(-Dataset, -Survived)
@@ -252,14 +285,13 @@ head(test_clean)
 
 ## Visualization and Exploration
 
-```{r}
+```{r, include=FALSE}
 library(ggplot2)
 ```
 
-Step 3.1: Survival Rate by Sex and Class: Create a bar chart showing the count of
-survivors and non-survivors, faceted by Sex and Pclass.
+Created a bar chart showing the count of survivors and non-survivors, faceted by Sex and Pclass.
 
-```{r}
+```{r, include=FALSE}
 train_only <- train_clean
 train_only$Survived <- factor(train_only$Survived,
                               levels = c(0, 1),
@@ -268,8 +300,7 @@ head(train_only)
 str(train_only$Survived)
 ```
 
-
-```{r}
+```{r, echo=FALSE}
 ggplot(train_only, aes(x = Sex, fill = Survived)) +
   geom_bar(position = "fill") +
   facet_wrap(~ Pclass) +
@@ -279,87 +310,81 @@ ggplot(train_only, aes(x = Sex, fill = Survived)) +
   theme_minimal()
 ```
 
-Step 3.2: Age Distribution and Survival: Compare the age distributions between
-survivors and non-survivors.
+Compared the age distributions between survivors and non-survivors.
 
-```{r}
+```{r, echo=FALSE}
 # Option 1: Overlaid histograms (quick view):
 ggplot(train_only, aes(x = Age, fill = Survived)) +
   geom_histogram(alpha = 0.6, position = "identity", bins = 30) +
   labs(title = "Age Distribution by Survival Status",
        x = "Age (years)", y = "Count") +
-  scale_fill_manual(values = c("#d95f02","#1b9e77")) +
+  scale_fill_manual(values = c("red","seagreen3")) +
   theme_minimal()
 ```
 
-```{r}
+```{r, include=FALSE}
 # Option 2: Density plots (cleaner shape comparison):
 ggplot(train_only, aes(x = Age, color = Survived, fill = Survived)) +
   geom_density(alpha = 0.25) +
   labs(title = "Age Density by Survival Status",
        x = "Age (years)", y = "Density") +
-  scale_color_manual(values = c("#d95f02","#1b9e77")) +
-  scale_fill_manual(values = c("#d95f02","#1b9e77")) +
+  scale_color_manual(values = c("red","seagreen3")) +
+  scale_fill_manual(values = c("red","seagreen3")) +
   theme_minimal()
 ```
 
+Visualize the distribution of Fare based on survival status, separated by Pclass .
 
-Step 3.3: Relationship between Fare and Survival: Visualize the distribution of Fare
-based on survival status, separated by Pclass .
-
-```{r}
+```{r, echo=FALSE}
 ggplot(train_only, aes(x = Survived, y = FarePerPerson, fill = Survived)) +
   geom_boxplot(outlier.alpha = 0.25) +
   facet_wrap(~ Pclass, scales = "free_y") +
   labs(title = "Fare per Person by Survival & Class",
-       x = "Survival", y = "Fare per Person (£)") +
-  scale_fill_manual(values = c("#d95f02","#1b9e77")) +
+       x = "Survival", y = "Fare per Person") +
+  scale_fill_manual(values = c("red","seagreen3")) +
   theme_minimal()
 ```
 
+Created a visualisation showing the survival rate for each FamilySize to determine if people traveling alone or in large families had different outcomes.
 
-Step 3.4: Impact of Family Size: Create a visualisation showing the survival rate for
-each FamilySize to determine if people traveling alone or in large families had
-different outcomes.
-
-```{r}
+```{r, echo=FALSE}
 ggplot(train_only, aes(x = factor(FamilySize), fill = Survived)) +
   geom_bar(position = "fill") +
   labs(title = "Survival Rate by Family Size",
        x = "Family Size", y = "Proportion Survived") +
-  scale_fill_manual(values = c("#d95f02","#1b9e77")) +
+  scale_fill_manual(values = c("red","seagreen3")) +
   theme_minimal()
 ```
 
-Step 3.5: Add 2 pertinent visualisations of your liking.
+Survival Rate depending on having a family
 
-```{r}
+```{r, echo=FALSE}
 # From IsAlone
 ggplot(train_only, aes(x = IsAlone, fill = Survived)) +
   geom_bar(position = "fill") +
   labs(title = "Survival Rate: Traveling Alone vs With Family",
        x = "Is Alone", y = "Proportion Survived") +
-  scale_fill_manual(values = c("#d95f02","#1b9e77")) +
+  scale_fill_manual(values = c("red","seagreen3")) +
   theme_minimal()
 ```
 
-```{r}
+Survival Rate depending on the Fare Group
+
+```{r, echo=FALSE}
 # From FareGroup
 ggplot(train_only, aes(x = FareGroup, fill = Survived)) +
   geom_bar(position = "fill") +
   labs(title = "Survival Rate by Fare Group",
        x = "Fare Group", y = "Proportion Survived") +
-  scale_fill_manual(values = c("#d95f02","#1b9e77")) +
+  scale_fill_manual(values = c("red","seagreen3")) +
   theme_minimal()
 ```
 
-
 ## Modeling and Prediction (Data Science)
 
-Step 4.1: Baseline Model: Train a first logistic regression model to predict the Survived
-variable using only the basic features ( Pclass , Sex , Age ).
+Baseline Model: Trained a first logistic regression model to predict the Survived variable using only the basic features (Pclass, Sex, Age).
 
-```{r}
+```{r, include=FALSE}
 # Prepare the data, make sure that all columns are fectors except the Age
 baseline_data <- train_clean %>%
   select(Survived, Pclass, Sex, Age)
@@ -367,13 +392,14 @@ baseline_data$Survived <- factor(baseline_data$Survived, levels = c(0, 1))
 str(baseline_data)
 ```
 
-```{r}
+```{r, include=FALSE}
 baseline_model <- glm(Survived ~ Pclass + Sex + Age,
                       data = baseline_data,
                       family = binomial)
 summary(baseline_model)
 ```
-```{r}
+
+```{r,echo = FALSE}
 # Predict probabilities
 train_preds <- predict(baseline_model, type = "response")
 
@@ -388,10 +414,10 @@ conf_matrix
 accuracy <- mean(train_pred_class == baseline_data$Survived)
 cat("Baseline model accuracy:", round(accuracy * 100, 2), "%\n")
 ```
-Step 4.2: Improved Model: Train a second logistic regression model that includes the
-new features you engineered.
 
-```{r}
+Improved Model: Trained a second logistic regression model that includes the new features we engineered.
+
+```{r, include=FALSE}
 # Select relevant columns for the model
 improved_data <- train_clean %>%
   select(Survived, Pclass, Sex, Age, FamilySize, Title, AgeGroup,
@@ -419,7 +445,7 @@ improved_model <- glm(Survived ~ Pclass + Sex + Age + FamilySize + Title +
 summary(improved_model)
 ```
 
-```{r}
+```{r, echo=FALSE}
 # Predict probabilities
 train_preds2 <- predict(improved_model, type = "response")
 
@@ -434,15 +460,17 @@ conf_matrix2
 accuracy2 <- mean(train_pred_class2 == improved_data$Survived)
 cat("Improved model accuracy:", round(accuracy2 * 100, 2), "%\n")
 
+```
+```{r, include=FALSE}
 # Compare to baseline
 cat("Baseline model accuracy:", round(accuracy * 100, 2),
     "%  →  Improved model accuracy:", round(accuracy2 * 100, 2), "%\n")
 ```
 
-Step 4.3: Decision Tree Model: Train a decision tree model (using the rpart package) to get a visual representation of the decision rules that lead to a survival prediction.
 
+Decision Tree Model: Trained a decision tree model to get a visual representation of the decision rules that lead to a survival prediction.
 
-```{r}
+```{r, include=FALSE}
 # # Packages
 library(rpart)
 library(rpart.plot)
@@ -465,7 +493,7 @@ data_dt <- data_dt %>%
   )
 ```
 
-```{r}
+```{r, include=FALSE}
 # Train a basic decision tree
 set.seed(42)
 
@@ -487,20 +515,23 @@ best_cp <- tree_fit$cptable[which.min(tree_fit$cptable[,"xerror"]), "CP"]
 tree_pruned <- prune(tree_fit, cp = best_cp)
 ```
 
-```{r}
+```{r, echo=FALSE}
 # Visualize the tree
 # Plot the initial tree
 rpart.plot(tree_fit, type = 3, extra = 104, fallen.leaves = TRUE,
            under = TRUE, faclen = 0, tweak = 1.0,
            main = "Decision Tree: Titanic Survival")
+```
 
+```{r, include=FALSE}
 # (Optional) Plot the pruned tree if you pruned
 rpart.plot(tree_pruned, type = 3, extra = 104, fallen.leaves = TRUE,
            under = TRUE, faclen = 0, tweak = 1.0,
            main = "Pruned Decision Tree: Titanic Survival")
 ```
 
-```{r}
+
+```{r, include=FALSE}
 # Use the (pruned if available) model for predictions
 fit_to_use <- if (exists("tree_pruned")) tree_pruned else tree_fit
 
@@ -513,11 +544,11 @@ acc <- mean(pred_cls == data_dt$Survived)
 cat("Decision tree accuracy (train):", round(acc*100, 2), "%\n")
 ```
 
-```{r}
+```{r, include=FALSE}
 sort(fit_to_use$variable.importance, decreasing = TRUE)
 ```
 
-```{r}
+```{r, include=FALSE}
 test_preds_prob <- predict(fit_to_use, newdata = test_clean, type = "prob")[, "Survived"]
 test_preds_cls  <- ifelse(test_preds_prob > 0.5, 1, 0)  # back to 0/1 for Kaggle
 
@@ -526,9 +557,9 @@ submission <- data.frame(PassengerId = test$PassengerId, Survived = test_preds_c
 head(submission)
 ```
 
-Step 4.4: Model Evaluation: Compare the performance of your models using a confusion matrix to calculate accuracy and analyze the feature importance for each model.
+Compared the performance of the models using a confusion matrix to calculate accuracy and analyze the feature importance for each model.
 
-```{r}
+```{r, echo=FALSE}
 # Baseline logistic regression predictions
 baseline_pred <- predict(baseline_model, type = "response")
 baseline_class <- ifelse(baseline_pred > 0.5, 1, 0)
@@ -541,7 +572,7 @@ cat("Baseline logistic model accuracy:", round(baseline_acc * 100, 2), "%\n")
 baseline_cm
 ```
 
-```{r}
+```{r, echo=FALSE}
 improved_pred <- predict(improved_model, type = "response")
 improved_class <- ifelse(improved_pred > 0.5, 1, 0)
 
@@ -553,7 +584,7 @@ improved_cm
 ```
 
 
-```{r}
+```{r, echo=FALSE}
 # Predict on training data
 tree_pred <- predict(tree_fit, newdata = data_dt, type = "class")
 
@@ -564,7 +595,8 @@ tree_acc <- mean(tree_pred == data_dt$Survived)
 cat("Decision Tree accuracy:", round(tree_acc * 100, 2), "%\n")
 tree_cm
 ```
-```{r}
+
+```{r, echo=FALSE}
 model_comparison <- data.frame(
   Model = c("Baseline Logistic", "Improved Logistic", "Decision Tree"),
   Accuracy = c(baseline_acc, improved_acc, tree_acc)
@@ -573,7 +605,7 @@ model_comparison
 
 ```
 
-```{r}
+```{r, echo=FALSE}
 importance_df <- data.frame(
   Feature = names(tree_fit$variable.importance),
   Importance = as.numeric(tree_fit$variable.importance)
@@ -586,7 +618,6 @@ ggplot(importance_df, aes(x = reorder(Feature, Importance), y = Importance)) +
   theme_minimal()
 
 ```
-
 
 ## Resources
 
